@@ -8,6 +8,7 @@
 | POST /api/auth/logout             | -                          | 200, cookie удалена          | -                       |
 | GET /api/auth/me                  | -                          | 200, кто вошёл               | 401                     |
 | GET /api/users/trainers           | -                          | 200, список тренеров         | 401, 403                |
+| GET /api/halls                    | -                          | 200, справочник залов        | 401                     |
 | GET /api/bookings                 | -                          | 200, массив или []           | 401                     |
 | GET /api/bookings/{id}            | -                          | 200, объект                  | 401, 403, 404           |
 | POST /api/bookings                | title, hallId, description | 201, id, number, status: New | 400, 401, 403           |
@@ -37,28 +38,38 @@ POST /api/bookings
 
 Ответ 201:
 
-```
+```json
 {
   "id": 17,
   "number": "БР-0017",
   "title": "Персональная тренировка, силовая",
   "hallId": 2,
+  "hallName": "Зал единоборств",
   "description": "Клиент новичок, нужна программа на 4 недели",
   "status": "New",
   "createdByUserId": 1,
-  "assigneeUserId": null
+  "assigneeUserId": null,
+  "assigneeFullName": null,
+  "createdAt": "2026-11-25T10:15:00Z"
 }
 ```
 
-Ответ 400 (не прошла проверка полей):
+Ответ 400 (не прошла проверка полей, формат ValidationProblemDetails):
 
-```
-{ "errors": { "title": "Длина от 5 до 80 символов" } }
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "One or more validation errors occurred.",
+  "status": 400,
+  "errors": {
+    "title": ["Длина от 5 до 80 символов"]
+  }
+}
 ```
 
 PATCH /api/bookings/17/assignee
 
-```
+```json
 { "assigneeUserId": 5 }
 ```
 
@@ -66,12 +77,16 @@ PATCH /api/bookings/17/assignee
 
 PATCH /api/bookings/17/status
 
-```
+```json
 { "status": "InProgress" }
 ```
 
-Ответ 200: объект записи со статусом InProgress. Ответ 409:
+Ответ 200: объект записи со статусом InProgress. Ответ 409 (формат ProblemDetails):
 
-```
-{ "error": "Переход Closed → New недопустим" }
+```json
+{
+  "title": "Действие противоречит правилам процесса",
+  "status": 409,
+  "detail": "Переход Closed → New недопустим"
+}
 ```
