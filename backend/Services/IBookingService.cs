@@ -7,13 +7,13 @@ namespace backend.Services;
 // Кто выполняет действие - CurrentUser из cookie входа (ЛР11). Права проверяются здесь, на сервере.
 public interface IBookingService
 {
-    IReadOnlyList<BookingResponse> GetAll(CurrentUser user);
+    Task<IReadOnlyList<BookingResponse>> GetAllAsync(CurrentUser user);
 
-    ServiceResult<BookingResponse> GetById(int id, CurrentUser user);
+    Task<ServiceResult<BookingResponse>> GetByIdAsync(int id, CurrentUser user);
 
-    ServiceResult<BookingResponse> Create(CreateBookingRequest request, CurrentUser user);
+    Task<ServiceResult<BookingResponse>> CreateAsync(CreateBookingRequest request, CurrentUser user);
 
-    ServiceResult<BookingResponse> Assign(int id, int assigneeUserId, CurrentUser user);
+    Task<ServiceResult<BookingResponse>> AssignAsync(int id, int assigneeUserId, CurrentUser user);
 
-    ServiceResult<BookingResponse> ChangeStatus(int id, string status, CurrentUser user);
+    Task<ServiceResult<BookingResponse>> ChangeStatusAsync(int id, string status, CurrentUser user);
 }

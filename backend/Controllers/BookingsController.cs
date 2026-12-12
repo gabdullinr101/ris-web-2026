@@ -30,9 +30,9 @@ public class BookingsController : ControllerBase
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<BookingResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    public ActionResult<IReadOnlyList<BookingResponse>> GetAll()
+    public async Task<ActionResult<IReadOnlyList<BookingResponse>>> GetAll()
     {
-        return Ok(_service.GetAll(Me));
+        return Ok(await _service.GetAllAsync(Me));
     }
 
     // GET /api/bookings/{id} - одна запись, 403 на чужую для тренера, 404 если нет.
@@ -41,9 +41,9 @@ public class BookingsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    public ActionResult<BookingResponse> GetById(int id)
+    public async Task<ActionResult<BookingResponse>> GetById(int id)
     {
-        return ToActionResult(_service.GetById(id, Me));
+        return ToActionResult(await _service.GetByIdAsync(id, Me));
     }
 
     // POST /api/bookings - создать. Только администратор.
@@ -52,12 +52,13 @@ public class BookingsController : ControllerBase
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
-    public ActionResult<BookingResponse> Create([FromBody] CreateBookingRequest request)
+    public async Task<ActionResult<BookingResponse>> Create([FromBody] CreateBookingRequest request)
     {
         try
         {
-            var result = _service.Create(request, Me);
+            var result = await _service.CreateAsync(request, Me);
             if (result.Kind == ResultKind.Ok)
             {
                 return CreatedAtAction(nameof(GetById), new { id = result.Value!.Id }, result.Value);
@@ -83,9 +84,9 @@ public class BookingsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
-    public ActionResult<BookingResponse> Assign(int id, [FromBody] AssignBookingRequest request)
+    public async Task<ActionResult<BookingResponse>> Assign(int id, [FromBody] AssignBookingRequest request)
     {
-        return ToActionResult(_service.Assign(id, request.AssigneeUserId!.Value, Me));
+        return ToActionResult(await _service.AssignAsync(id, request.AssigneeUserId!.Value, Me));
     }
 
     // PATCH /api/bookings/{id}/status - сменить статус. Тренера не меняет.
@@ -96,9 +97,9 @@ public class BookingsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
-    public ActionResult<BookingResponse> ChangeStatus(int id, [FromBody] ChangeBookingStatusRequest request)
+    public async Task<ActionResult<BookingResponse>> ChangeStatus(int id, [FromBody] ChangeBookingStatusRequest request)
     {
-        return ToActionResult(_service.ChangeStatus(id, request.Status, Me));
+        return ToActionResult(await _service.ChangeStatusAsync(id, request.Status, Me));
     }
 
     private ActionResult InvalidFields(Dictionary<string, string[]> errors)

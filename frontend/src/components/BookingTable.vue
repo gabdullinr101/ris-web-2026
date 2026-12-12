@@ -24,9 +24,22 @@ const props = defineProps({
     type: Number,
     default: null,
   },
+  sortKey: {
+    type: String,
+    default: 'createdAt',
+  },
+  sortDir: {
+    type: String,
+    default: 'desc',
+  },
 })
 
-const emit = defineEmits(['assign', 'change-status'])
+const emit = defineEmits(['assign', 'change-status', 'sort'])
+
+function sortMark(key) {
+  if (props.sortKey !== key) return ''
+  return props.sortDir === 'asc' ? ' ▲' : ' ▼'
+}
 
 // Выбранный в выпадающем списке тренер для каждой строки: { [bookingId]: trainerId }
 const chosenTrainer = ref({})
@@ -63,13 +76,13 @@ function onAssign(item) {
   <table>
     <thead>
       <tr>
-        <th scope="col">id</th>
-        <th scope="col">Номер</th>
-        <th scope="col">Вид тренировки</th>
-        <th scope="col">Зал</th>
+        <th scope="col" class="sortable" @click="emit('sort', 'id')">id{{ sortMark('id') }}</th>
+        <th scope="col" class="sortable" @click="emit('sort', 'number')">Номер{{ sortMark('number') }}</th>
+        <th scope="col" class="sortable" @click="emit('sort', 'title')">Вид тренировки{{ sortMark('title') }}</th>
+        <th scope="col" class="sortable" @click="emit('sort', 'hallName')">Зал{{ sortMark('hallName') }}</th>
         <th scope="col">Тренер</th>
         <th scope="col">Описание</th>
-        <th scope="col">Статус</th>
+        <th scope="col" class="sortable" @click="emit('sort', 'status')">Статус{{ sortMark('status') }}</th>
         <th scope="col">Действия</th>
       </tr>
     </thead>
@@ -135,6 +148,15 @@ td {
 th {
   font-size: 14px;
   color: #51606f;
+}
+
+th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+th.sortable:hover {
+  color: #1f5fbf;
 }
 
 .actions {

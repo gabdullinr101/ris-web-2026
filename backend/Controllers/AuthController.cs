@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace backend.Controllers;
 
@@ -34,7 +35,8 @@ public class AuthController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<UserResponse>> Login([FromBody] LoginRequest request)
     {
-        var user = _db.Users.FirstOrDefault(u => u.Login == request.Login.Trim());
+        var user = await _db.Users.AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Login == request.Login.Trim());
 
         // Пароль сравнивается с hash библиотекой ASP.NET Identity, открытого пароля в базе нет
         var passwordOk = user?.PasswordHash != null &&
@@ -54,6 +56,7 @@ public class AuthController : ControllerBase
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Name, user.Login),
             new(ClaimTypes.Role, user.Role),
+            new("full_name", user.FullName),
         };
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
@@ -71,15 +74,29 @@ public class AuthController : ControllerBase
         return Ok(new { message = "Вы вышли из системы" });
     }
 
-    // GET /api/auth/me - кто вошёл. Без входа - 401.
+    // GET /api/auth/me - кто вошёл (читается из claims cookie без лишнего SQL-запроса). Без входа - 401.
     [HttpGet("me")]
     [Authorize]
     [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    public ActionResult<UserResponse> Me()
+    public async Task<ActionResult<UserResponse>> Me()
     {
         var current = CurrentUser.From(User);
-        var user = _db.Users.FirstOrDefault(u => u.Id == current.Id);
+        var login = User.FindFirstValue(ClaimTypes.Name);
+        var fullName = User.FindFirstValue("full_name");
+        if (login != null && fullName != null)
+        {
+            return Ok(new UserResponse
+            {
+                Id = current.Id,
+                Login = login,
+                FullName = fullName,
+                Role = current.Role,
+            });
+        }
+
+        // Резервный вариант для старых cookie без claim full_name
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == current.Id);
         if (user == null)
         {
             return Unauthorized();

@@ -25,12 +25,9 @@ public class BookingService : IBookingService
         _environment = environment;
     }
 
-    public IReadOnlyList<BookingResponse> GetAll(CurrentUser user)
+    public async Task<IReadOnlyList<BookingResponse>> GetAllAsync(CurrentUser user)
     {
-        // Include подтягивает зал и тренера: SQL ... LEFT JOIN halls ... LEFT JOIN users ...
-        IQueryable<Booking> query = _db.Bookings.AsNoTracking()
-            .Include(b => b.Hall)
-            .Include(b => b.AssigneeUser);
+        IQueryable<Booking> query = _db.Bookings.AsNoTracking();
 
         // Тренер видит только записи, назначенные ему (ФТ-5).
         // SQL: ... WHERE assignee_user_id = @userId
@@ -39,20 +36,33 @@ public class BookingService : IBookingService
             query = query.Where(b => b.AssigneeUserId == user.Id);
         }
 
-        return query
-            .OrderBy(b => b.Id)
-            .AsEnumerable()
-            .Select(BookingResponse.From)
-            .ToList();
+        // Проекция сразу в SQL (без AsEnumerable) + сортировка по дате создания (свежие сверху)
+        return await query
+            .OrderByDescending(b => b.CreatedAt)
+            .Select(b => new BookingResponse
+            {
+                Id = b.Id,
+                Number = b.Number,
+                Title = b.Title,
+                HallId = b.HallId,
+                HallName = b.Hall != null ? b.Hall.Name : null,
+                Description = b.Description,
+                Status = b.Status,
+                CreatedByUserId = b.CreatedByUserId,
+                AssigneeUserId = b.AssigneeUserId,
+                AssigneeFullName = b.AssigneeUser != null ? b.AssigneeUser.FullName : null,
+                CreatedAt = b.CreatedAt,
+            })
+            .ToListAsync();
     }
 
-    public ServiceResult<BookingResponse> GetById(int id, CurrentUser user)
+    public async Task<ServiceResult<BookingResponse>> GetByIdAsync(int id, CurrentUser user)
     {
         // SQL: SELECT ... FROM bookings WHERE id = @id LIMIT 1
-        var booking = _db.Bookings.AsNoTracking()
+        var booking = await _db.Bookings.AsNoTracking()
             .Include(b => b.Hall)
             .Include(b => b.AssigneeUser)
-            .FirstOrDefault(b => b.Id == id);
+            .FirstOrDefaultAsync(b => b.Id == id);
         if (booking == null)
         {
             return ServiceResult<BookingResponse>.NotFound($"Записи с id {id} нет");
@@ -64,7 +74,7 @@ public class BookingService : IBookingService
         return ServiceResult<BookingResponse>.Ok(BookingResponse.From(booking));
     }
 
-    public ServiceResult<BookingResponse> Create(CreateBookingRequest request, CurrentUser user)
+    public async Task<ServiceResult<BookingResponse>> CreateAsync(CreateBookingRequest request, CurrentUser user)
     {
         // Создаёт только администратор ресепшн
         if (user.Role != UserRoles.Admin)
@@ -84,7 +94,7 @@ public class BookingService : IBookingService
         {
             return ServiceResult<BookingResponse>.Invalid("description", "Длина от 10 до 500 символов");
         }
-        if (!_db.Halls.Any(h => h.Id == request.HallId))
+        if (!await _db.Halls.AnyAsync(h => h.Id == request.HallId))
         {
             return ServiceResult<BookingResponse>.Invalid("hallId", "Зал с таким номером не найден");
         }
@@ -97,7 +107,7 @@ public class BookingService : IBookingService
 
         // Номер БР-0001 строится из id, а id выдаёт база при вставке.
         // Поэтому в одной транзакции: вставили с временным номером → узнали id → записали настоящий номер.
-        using var transaction = _db.Database.BeginTransaction();
+        await using var transaction = await _db.Database.BeginTransactionAsync();
 
         var booking = new Booking
         {
@@ -114,10 +124,10 @@ public class BookingService : IBookingService
 
         try
         {
-            _db.SaveChanges();
+            await _db.SaveChangesAsync();
             booking.Number = "БР-" + booking.Id.ToString("D4");
-            _db.SaveChanges();
-            transaction.Commit();
+            await _db.SaveChangesAsync();
+            await transaction.CommitAsync();
         }
         catch (DbUpdateException ex) when (IsUniqueViolation(ex))
         {
@@ -125,10 +135,10 @@ public class BookingService : IBookingService
             return ServiceResult<BookingResponse>.Conflict("Запись с таким номером уже есть, повторите создание");
         }
 
-        return ServiceResult<BookingResponse>.Ok(WithNames(booking));
+        return ServiceResult<BookingResponse>.Ok(await WithNamesAsync(booking));
     }
 
-    public ServiceResult<BookingResponse> Assign(int id, int assigneeUserId, CurrentUser user)
+    public async Task<ServiceResult<BookingResponse>> AssignAsync(int id, int assigneeUserId, CurrentUser user)
     {
         // Назначают администратор и управляющий. Тренер - нет.
         if (user.Role != UserRoles.Admin && user.Role != UserRoles.Manager)
@@ -136,13 +146,13 @@ public class BookingService : IBookingService
             return ServiceResult<BookingResponse>.Forbidden("Назначать тренера может администратор или управляющий");
         }
 
-        var booking = _db.Bookings.FirstOrDefault(b => b.Id == id);
+        var booking = await _db.Bookings.FirstOrDefaultAsync(b => b.Id == id);
         if (booking == null)
         {
             return ServiceResult<BookingResponse>.NotFound($"Записи с id {id} нет");
         }
 
-        var trainer = _db.Users.AsNoTracking().FirstOrDefault(u => u.Id == assigneeUserId);
+        var trainer = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == assigneeUserId);
         if (trainer == null || trainer.Role != UserRoles.Trainer)
         {
             return ServiceResult<BookingResponse>.Invalid("assigneeUserId", "Тренер с таким номером не найден");
@@ -164,11 +174,11 @@ public class BookingService : IBookingService
 
         // Назначение не меняет статус. SQL: UPDATE bookings SET assignee_user_id = @trainer WHERE id = @id
         booking.AssigneeUserId = assigneeUserId;
-        _db.SaveChanges();
-        return ServiceResult<BookingResponse>.Ok(WithNames(booking));
+        await _db.SaveChangesAsync();
+        return ServiceResult<BookingResponse>.Ok(await WithNamesAsync(booking));
     }
 
-    public ServiceResult<BookingResponse> ChangeStatus(int id, string status, CurrentUser user)
+    public async Task<ServiceResult<BookingResponse>> ChangeStatusAsync(int id, string status, CurrentUser user)
     {
         // Статус меняет только тренер. Кто создаёт - тот не меняет статус (ЛР1).
         if (user.Role != UserRoles.Trainer)
@@ -176,7 +186,7 @@ public class BookingService : IBookingService
             return ServiceResult<BookingResponse>.Forbidden("Менять статус может только тренер");
         }
 
-        var booking = _db.Bookings.FirstOrDefault(b => b.Id == id);
+        var booking = await _db.Bookings.FirstOrDefaultAsync(b => b.Id == id);
         if (booking == null)
         {
             return ServiceResult<BookingResponse>.NotFound($"Записи с id {id} нет");
@@ -204,16 +214,16 @@ public class BookingService : IBookingService
 
         // SQL: UPDATE bookings SET status = @status WHERE id = @id
         booking.Status = status;
-        _db.SaveChanges();
-        return ServiceResult<BookingResponse>.Ok(WithNames(booking));
+        await _db.SaveChangesAsync();
+        return ServiceResult<BookingResponse>.Ok(await WithNamesAsync(booking));
     }
 
     // Подгрузить зал и тренера, чтобы ответ содержал их имена
-    private BookingResponse WithNames(Booking booking)
+    private async Task<BookingResponse> WithNamesAsync(Booking booking)
     {
         var entry = _db.Entry(booking);
-        entry.Reference(b => b.Hall).Load();
-        entry.Reference(b => b.AssigneeUser).Load();
+        await entry.Reference(b => b.Hall).LoadAsync();
+        await entry.Reference(b => b.AssigneeUser).LoadAsync();
         return BookingResponse.From(booking);
     }
 

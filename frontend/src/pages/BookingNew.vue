@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { createBooking, errorMessage } from '../api/bookings'
+import { getHalls } from '../api/halls'
 
 const router = useRouter()
 
@@ -11,6 +12,9 @@ const form = ref({
   hallId: 0,
   description: '',
 })
+
+// Справочник залов с сервера (GET /api/halls)
+const halls = ref([])
 
 // Тексты ошибок по полям. Пустая строка - ошибки нет.
 const errors = ref({
@@ -28,8 +32,13 @@ const isSubmitting = ref(false)
 // Ссылка на первое поле, чтобы поставить в него курсор при открытии страницы
 const titleInput = ref(null)
 
-onMounted(() => {
+onMounted(async () => {
   titleInput.value?.focus()
+  try {
+    halls.value = await getHalls()
+  } catch {
+    halls.value = []
+  }
 })
 
 async function onCreate() {
@@ -50,7 +59,7 @@ async function onCreate() {
     errors.value.title = 'Вид тренировки: от 5 до 80 символов'
   }
   if (!Number.isInteger(hallId) || hallId <= 0) {
-    errors.value.hallId = 'Зал: целое число больше 0'
+    errors.value.hallId = 'Выберите зал из списка'
   }
   if (description.length < 10 || description.length > 500) {
     errors.value.description = 'Описание: от 10 до 500 символов'
@@ -72,9 +81,13 @@ async function onCreate() {
     router.push('/')
   } catch (error) {
     formError.value = errorMessage(error)
-    // При ответе 400 сервер присылает ошибки по полям - показываем их под полями
+    // При ответе 400 сервер присылает ValidationProblemDetails: { errors: { field: ["текст"] } }
     if (error.status === 400 && error.data?.errors) {
-      errors.value = { ...errors.value, ...error.data.errors }
+      const normalized = {}
+      for (const [key, value] of Object.entries(error.data.errors)) {
+        normalized[key] = Array.isArray(value) ? value.join('. ') : String(value)
+      }
+      errors.value = { ...errors.value, ...normalized }
     }
     // Поля не очищаем: человек исправит и отправит ещё раз
   } finally {
@@ -91,8 +104,11 @@ async function onCreate() {
     <input id="title" ref="titleInput" v-model="form.title" name="title" type="text" autofocus />
     <p v-if="errors.title" class="error">{{ errors.title }}</p>
 
-    <label for="hallId">Номер зала (hallId), число больше 0</label>
-    <input id="hallId" v-model.number="form.hallId" name="hallId" type="number" />
+    <label for="hallId">Зал</label>
+    <select id="hallId" v-model.number="form.hallId" name="hallId" required>
+      <option :value="0" disabled>Выберите зал</option>
+      <option v-for="hall in halls" :key="hall.id" :value="hall.id">{{ hall.name }}</option>
+    </select>
     <p v-if="errors.hallId" class="error">{{ errors.hallId }}</p>
 
     <label for="description">Описание, 10-500 символов</label>
@@ -108,6 +124,16 @@ async function onCreate() {
 </template>
 
 <style scoped>
+select {
+  margin-bottom: 16px;
+  padding: 8px 10px;
+  font: inherit;
+  color: inherit;
+  background: #ffffff;
+  border: 1px solid #b6c0cc;
+  border-radius: 6px;
+}
+
 .error {
   margin: -10px 0 16px;
   font-size: 14px;

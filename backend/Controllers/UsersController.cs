@@ -3,6 +3,7 @@ using backend.Dtos;
 using backend.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace backend.Controllers;
 
@@ -24,14 +25,19 @@ public class UsersController : ControllerBase
     [ProducesResponseType(typeof(IReadOnlyList<UserResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public ActionResult<IReadOnlyList<UserResponse>> Trainers()
+    public async Task<ActionResult<IReadOnlyList<UserResponse>>> Trainers()
     {
-        var trainers = _db.Users
+        var trainers = await _db.Users.AsNoTracking()
             .Where(u => u.Role == UserRoles.Trainer)
             .OrderBy(u => u.FullName)
-            .AsEnumerable()
-            .Select(UserResponse.From)
-            .ToList();
+            .Select(u => new UserResponse
+            {
+                Id = u.Id,
+                Login = u.Login,
+                FullName = u.FullName,
+                Role = u.Role,
+            })
+            .ToListAsync();
         return Ok(trainers);
     }
 }
