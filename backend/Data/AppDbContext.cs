@@ -22,7 +22,7 @@ public class AppDbContext : DbContext
             hall.ToTable("halls");
             hall.HasKey(h => h.Id).HasName("halls_pkey");
             hall.Property(h => h.Id).HasColumnName("id").UseIdentityByDefaultColumn();
-            hall.Property(h => h.Name).HasColumnName("name").IsRequired();
+            hall.Property(h => h.Name).HasColumnName("name").HasMaxLength(100).IsRequired();
             hall.HasIndex(h => h.Name).IsUnique().HasDatabaseName("halls_name_key");
 
             // Справочник залов - те же строки, что в db/seed.sql
@@ -38,10 +38,10 @@ public class AppDbContext : DbContext
                 "users_role_check", "role IN ('Admin', 'Trainer', 'Manager')"));
             user.HasKey(u => u.Id).HasName("users_pkey");
             user.Property(u => u.Id).HasColumnName("id").UseIdentityByDefaultColumn();
-            user.Property(u => u.Login).HasColumnName("login").IsRequired();
-            user.Property(u => u.FullName).HasColumnName("full_name").IsRequired();
-            user.Property(u => u.Role).HasColumnName("role").IsRequired();
-            user.Property(u => u.PasswordHash).HasColumnName("password_hash");
+            user.Property(u => u.Login).HasColumnName("login").HasMaxLength(50).IsRequired();
+            user.Property(u => u.FullName).HasColumnName("full_name").HasMaxLength(120).IsRequired();
+            user.Property(u => u.Role).HasColumnName("role").HasMaxLength(20).IsRequired();
+            user.Property(u => u.PasswordHash).HasColumnName("password_hash").HasMaxLength(256);
             user.HasIndex(u => u.Login).IsUnique().HasDatabaseName("users_login_key");
 
             // Учебные учётки (пароль у всех Fitness2026!, см. README). В базе - только hash,
@@ -82,11 +82,11 @@ public class AppDbContext : DbContext
             });
             booking.HasKey(b => b.Id).HasName("bookings_pkey");
             booking.Property(b => b.Id).HasColumnName("id").UseIdentityByDefaultColumn();
-            booking.Property(b => b.Number).HasColumnName("number").IsRequired();
-            booking.Property(b => b.Title).HasColumnName("title").IsRequired();
-            booking.Property(b => b.Description).HasColumnName("description").IsRequired();
+            booking.Property(b => b.Number).HasColumnName("number").HasMaxLength(64).IsRequired();
+            booking.Property(b => b.Title).HasColumnName("title").HasMaxLength(80).IsRequired();
+            booking.Property(b => b.Description).HasColumnName("description").HasMaxLength(500).IsRequired();
             booking.Property(b => b.HallId).HasColumnName("hall_id");
-            booking.Property(b => b.Status).HasColumnName("status").IsRequired().HasDefaultValue(BookingStatuses.New);
+            booking.Property(b => b.Status).HasColumnName("status").HasMaxLength(20).IsRequired().HasDefaultValue(BookingStatuses.New);
             booking.Property(b => b.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
             booking.Property(b => b.CreatedByUserId).HasColumnName("created_by_user_id");
             booking.Property(b => b.AssigneeUserId).HasColumnName("assignee_user_id");
@@ -100,6 +100,8 @@ public class AppDbContext : DbContext
             booking.HasIndex(b => b.AssigneeUserId).HasDatabaseName("bookings_assignee_user_id_idx");
             // внешний ключ на создателя: EF всё равно заводит индекс, даём ему понятное имя
             booking.HasIndex(b => b.CreatedByUserId).HasDatabaseName("bookings_created_by_user_id_idx");
+            // зачем: сортировка списка по времени создания (ORDER BY created_at DESC)
+            booking.HasIndex(b => b.CreatedAt).IsDescending().HasDatabaseName("bookings_created_at_idx");
 
             booking.HasOne(b => b.Hall).WithMany()
                 .HasForeignKey(b => b.HallId)

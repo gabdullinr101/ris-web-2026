@@ -1,0 +1,12 @@
+{
+  "ConnectionStrings": {
+    "Default": "Host=localhost;Port=5432;Database=fitness_bookings;Username=postgres;Password=YOUR_PASSWORD_HERE"
+  },
+  "ClientOrigin": "http://localhost:5173",
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  }
+}
