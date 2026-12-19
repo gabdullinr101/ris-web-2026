@@ -17,7 +17,7 @@ public class UserResponse
             Id = user.Id,
             Login = user.Login,
             FullName = user.FullName,
-            Role = user.Role,
+            Role = user.Role?.Code ?? UserRoles.FromId(user.RoleId),
         };
     }
 }

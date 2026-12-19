@@ -36,6 +36,7 @@ public class AuthController : ControllerBase
     public async Task<ActionResult<UserResponse>> Login([FromBody] LoginRequest request)
     {
         var user = await _db.Users.AsNoTracking()
+            .Include(u => u.Role)
             .FirstOrDefaultAsync(u => u.Login == request.Login.Trim());
 
         // Пароль сравнивается с hash библиотекой ASP.NET Identity, открытого пароля в базе нет
@@ -51,11 +52,12 @@ public class AuthController : ControllerBase
                 title: "Неверный логин или пароль");
         }
 
+        var roleCode = user.Role?.Code ?? UserRoles.FromId(user.RoleId);
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Name, user.Login),
-            new(ClaimTypes.Role, user.Role),
+            new(ClaimTypes.Role, roleCode),
             new("full_name", user.FullName),
         };
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
@@ -96,7 +98,9 @@ public class AuthController : ControllerBase
         }
 
         // Резервный вариант для старых cookie без claim full_name
-        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == current.Id);
+        var user = await _db.Users.AsNoTracking()
+            .Include(u => u.Role)
+            .FirstOrDefaultAsync(u => u.Id == current.Id);
         if (user == null)
         {
             return Unauthorized();

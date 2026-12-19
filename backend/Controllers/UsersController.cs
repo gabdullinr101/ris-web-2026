@@ -28,14 +28,14 @@ public class UsersController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<UserResponse>>> Trainers()
     {
         var trainers = await _db.Users.AsNoTracking()
-            .Where(u => u.Role == UserRoles.Trainer)
+            .Where(u => u.RoleId == UserRoles.TrainerId)
             .OrderBy(u => u.FullName)
             .Select(u => new UserResponse
             {
                 Id = u.Id,
                 Login = u.Login,
                 FullName = u.FullName,
-                Role = u.Role,
+                Role = u.Role != null ? u.Role.Code : UserRoles.Trainer,
             })
             .ToListAsync();
         return Ok(trainers);

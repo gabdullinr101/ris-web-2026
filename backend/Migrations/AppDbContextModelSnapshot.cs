@@ -61,13 +61,11 @@ namespace backend.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("number");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
+                    b.Property<int>("StatusId")
                         .ValueGeneratedOnAdd()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
-                        .HasDefaultValue("New")
-                        .HasColumnName("status");
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("status_id");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -95,16 +93,71 @@ namespace backend.Migrations
                         .IsUnique()
                         .HasDatabaseName("bookings_number_key");
 
-                    b.HasIndex("Status")
-                        .HasDatabaseName("bookings_status_idx");
+                    b.HasIndex("StatusId")
+                        .HasDatabaseName("bookings_status_id_idx");
 
                     b.ToTable("bookings", null, t =>
                         {
                             t.HasCheckConstraint("bookings_description_check", "char_length(description) BETWEEN 10 AND 500");
 
-                            t.HasCheckConstraint("bookings_status_check", "status IN ('New', 'InProgress', 'Closed', 'Cancelled')");
-
                             t.HasCheckConstraint("bookings_title_check", "char_length(title) BETWEEN 5 AND 80");
+                        });
+                });
+
+            modelBuilder.Entity("backend.Models.BookingStatus", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("statuses_pkey");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("statuses_code_key");
+
+                    b.ToTable("statuses", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Code = "New",
+                            Name = "Новая"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Code = "InProgress",
+                            Name = "Подтверждена тренером"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Code = "Closed",
+                            Name = "Проведена"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Code = "Cancelled",
+                            Name = "Отменена"
                         });
                 });
 
@@ -150,6 +203,57 @@ namespace backend.Migrations
                         });
                 });
 
+            modelBuilder.Entity("backend.Models.Role", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("roles_pkey");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("roles_code_key");
+
+                    b.ToTable("roles", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Code = "Admin",
+                            Name = "Администратор ресепшн"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Code = "Trainer",
+                            Name = "Тренер"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Code = "Manager",
+                            Name = "Управляющий клуба"
+                        });
+                });
+
             modelBuilder.Entity("backend.Models.User", b =>
                 {
                     b.Property<int>("Id")
@@ -176,11 +280,9 @@ namespace backend.Migrations
                         .HasColumnType("character varying(256)")
                         .HasColumnName("password_hash");
 
-                    b.Property<string>("Role")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
-                        .HasColumnName("role");
+                    b.Property<int>("RoleId")
+                        .HasColumnType("integer")
+                        .HasColumnName("role_id");
 
                     b.HasKey("Id")
                         .HasName("users_pkey");
@@ -189,10 +291,10 @@ namespace backend.Migrations
                         .IsUnique()
                         .HasDatabaseName("users_login_key");
 
-                    b.ToTable("users", null, t =>
-                        {
-                            t.HasCheckConstraint("users_role_check", "role IN ('Admin', 'Trainer', 'Manager')");
-                        });
+                    b.HasIndex("RoleId")
+                        .HasDatabaseName("users_role_id_idx");
+
+                    b.ToTable("users", (string)null);
 
                     b.HasData(
                         new
@@ -201,7 +303,7 @@ namespace backend.Migrations
                             FullName = "Анна Ковалёва",
                             Login = "admin",
                             PasswordHash = "AQAAAAIAAYagAAAAEAw/EGtrNeEt1C9Uo7lWtpUMvIsHVMeTfWUsHnApVx7Mu1EXYmWv0scWDnyEmL4hvA==",
-                            Role = "Admin"
+                            RoleId = 1
                         },
                         new
                         {
@@ -209,7 +311,7 @@ namespace backend.Migrations
                             FullName = "Илья Соколов",
                             Login = "trainer",
                             PasswordHash = "AQAAAAIAAYagAAAAEDcgI/aryuvEd4XMzMXz53H0v9Duh1xsLmHnVYGb9eYwM7lXFkh3gzPnt3L7vaLy7Q==",
-                            Role = "Trainer"
+                            RoleId = 2
                         },
                         new
                         {
@@ -217,7 +319,7 @@ namespace backend.Migrations
                             FullName = "Марат Хайруллин",
                             Login = "trainer2",
                             PasswordHash = "AQAAAAIAAYagAAAAEO39nFcWqFHojE5/9bd3ciqh887qf639LgbPU2WF+YEnHDl+0XcIg4oCKgDRy6FRQw==",
-                            Role = "Trainer"
+                            RoleId = 2
                         },
                         new
                         {
@@ -225,7 +327,7 @@ namespace backend.Migrations
                             FullName = "Ольга Петрова",
                             Login = "manager",
                             PasswordHash = "AQAAAAIAAYagAAAAEDiJbFxktscOqHrVrk/CWkxC0w2J/l0JxsNBRKdueSBOAMlU6Cjs7mItGbmS61stkQ==",
-                            Role = "Manager"
+                            RoleId = 3
                         });
                 });
 
@@ -251,11 +353,32 @@ namespace backend.Migrations
                         .IsRequired()
                         .HasConstraintName("bookings_hall_id_fkey");
 
+                    b.HasOne("backend.Models.BookingStatus", "Status")
+                        .WithMany()
+                        .HasForeignKey("StatusId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("bookings_status_id_fkey");
+
                     b.Navigation("AssigneeUser");
 
                     b.Navigation("CreatedByUser");
 
                     b.Navigation("Hall");
+
+                    b.Navigation("Status");
+                });
+
+            modelBuilder.Entity("backend.Models.User", b =>
+                {
+                    b.HasOne("backend.Models.Role", "Role")
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("users_role_id_fkey");
+
+                    b.Navigation("Role");
                 });
 #pragma warning restore 612, 618
         }

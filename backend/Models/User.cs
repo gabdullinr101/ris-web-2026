@@ -9,8 +9,9 @@ public class User
 
     public string FullName { get; set; } = "";
 
-    // Admin - администратор ресепшн, Trainer - тренер, Manager - управляющий клуба
-    public string Role { get; set; } = "";
+    // Ссылка (FK) на справочник roles
+    public int RoleId { get; set; }
+    public Role? Role { get; set; }
 
     // Hash пароля. Заполняется в ЛР11, открытый пароль не хранится.
     public string? PasswordHash { get; set; }

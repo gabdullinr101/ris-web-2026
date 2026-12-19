@@ -47,7 +47,7 @@ public class BookingService : IBookingService
                 HallId = b.HallId,
                 HallName = b.Hall != null ? b.Hall.Name : null,
                 Description = b.Description,
-                Status = b.Status,
+                Status = b.Status != null ? b.Status.Code : "",
                 CreatedByUserId = b.CreatedByUserId,
                 AssigneeUserId = b.AssigneeUserId,
                 AssigneeFullName = b.AssigneeUser != null ? b.AssigneeUser.FullName : null,
@@ -61,6 +61,7 @@ public class BookingService : IBookingService
         // SQL: SELECT ... FROM bookings WHERE id = @id LIMIT 1
         var booking = await _db.Bookings.AsNoTracking()
             .Include(b => b.Hall)
+            .Include(b => b.Status)
             .Include(b => b.AssigneeUser)
             .FirstOrDefaultAsync(b => b.Id == id);
         if (booking == null)
@@ -115,7 +116,7 @@ public class BookingService : IBookingService
             Title = title,
             HallId = request.HallId,
             Description = description,
-            Status = BookingStatuses.New,
+            StatusId = BookingStatuses.NewId,
             CreatedByUserId = user.Id,
             AssigneeUserId = null,
             CreatedAt = DateTime.UtcNow,
@@ -153,20 +154,21 @@ public class BookingService : IBookingService
         }
 
         var trainer = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == assigneeUserId);
-        if (trainer == null || trainer.Role != UserRoles.Trainer)
+        if (trainer == null || trainer.RoleId != UserRoles.TrainerId)
         {
             return ServiceResult<BookingResponse>.Invalid("assigneeUserId", "Тренер с таким номером не найден");
         }
 
         // Проведённую или отменённую запись переназначать нельзя - это правило процесса, поэтому 409
-        if (booking.Status == BookingStatuses.Closed || booking.Status == BookingStatuses.Cancelled)
+        if (booking.StatusId == BookingStatuses.ClosedId || booking.StatusId == BookingStatuses.CancelledId)
         {
+            var currentCode = BookingStatuses.FromId(booking.StatusId);
             return ServiceResult<BookingResponse>.Conflict(
-                $"Нельзя назначить тренера: запись в статусе {booking.Status}");
+                $"Нельзя назначить тренера: запись в статусе {currentCode}");
         }
 
         // Администратор назначает только новой записи (ФТ-3), переназначает запись в работе управляющий (ФТ-4)
-        if (user.Role == UserRoles.Admin && booking.Status != BookingStatuses.New)
+        if (user.Role == UserRoles.Admin && booking.StatusId != BookingStatuses.NewId)
         {
             return ServiceResult<BookingResponse>.Conflict(
                 "Администратор назначает тренера только записи в статусе New, переназначает управляющий");
@@ -206,23 +208,31 @@ public class BookingService : IBookingService
                 "Менять статус может только тренер, назначенный на эту запись");
         }
 
-        if (!BookingStatuses.CanMove(booking.Status, status))
+        var targetStatusId = BookingStatuses.ToId(status);
+        if (targetStatusId == null)
         {
-            return ServiceResult<BookingResponse>.Conflict(
-                $"Переход {booking.Status} → {status} недопустим");
+            return ServiceResult<BookingResponse>.Invalid("status", "Неизвестный статус");
         }
 
-        // SQL: UPDATE bookings SET status = @status WHERE id = @id
-        booking.Status = status;
+        var currentCode = BookingStatuses.FromId(booking.StatusId);
+        if (!BookingStatuses.CanMove(currentCode, status))
+        {
+            return ServiceResult<BookingResponse>.Conflict(
+                $"Переход {currentCode} → {status} недопустим");
+        }
+
+        // SQL: UPDATE bookings SET status_id = @statusId WHERE id = @id
+        booking.StatusId = targetStatusId.Value;
         await _db.SaveChangesAsync();
         return ServiceResult<BookingResponse>.Ok(await WithNamesAsync(booking));
     }
 
-    // Подгрузить зал и тренера, чтобы ответ содержал их имена
+    // Подгрузить зал, статус и тренера, чтобы ответ содержал их имена/коды
     private async Task<BookingResponse> WithNamesAsync(Booking booking)
     {
         var entry = _db.Entry(booking);
         await entry.Reference(b => b.Hall).LoadAsync();
+        await entry.Reference(b => b.Status).LoadAsync();
         await entry.Reference(b => b.AssigneeUser).LoadAsync();
         return BookingResponse.From(booking);
     }

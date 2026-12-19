@@ -29,7 +29,7 @@ public class BookingResponse
             HallId = booking.HallId,
             HallName = booking.Hall?.Name,
             Description = booking.Description,
-            Status = booking.Status,
+            Status = booking.Status?.Code ?? BookingStatuses.FromId(booking.StatusId),
             CreatedByUserId = booking.CreatedByUserId,
             AssigneeUserId = booking.AssigneeUserId,
             AssigneeFullName = booking.AssigneeUser?.FullName,

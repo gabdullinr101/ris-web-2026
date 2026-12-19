@@ -15,8 +15,9 @@ public class Booking
     public int HallId { get; set; }
     public Hall? Hall { get; set; }
 
-    // Только New, InProgress, Closed, Cancelled
-    public string Status { get; set; } = BookingStatuses.New;
+    // Ссылка (FK) на справочник statuses (1 = New, 2 = InProgress, 3 = Closed, 4 = Cancelled)
+    public int StatusId { get; set; } = BookingStatuses.NewId;
+    public BookingStatus? Status { get; set; }
 
     public DateTime CreatedAt { get; set; }
 
